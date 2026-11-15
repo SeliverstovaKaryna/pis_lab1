@@ -1,50 +1,18 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 import json
 from urllib.parse import parse_qs
 
-
-EXERCISES = [
-    {"id": "EX-001", "name": "Running"},
-    {"id": "EX-002", "name": "Swimming"},
-    {"id": "EX-003", "name": "Cycling"},
-    {"id": "EX-004", "name": "Jumping Jacks"},
-    {"id": "EX-005", "name": "Push-ups"},
-    {"id": "EX-006", "name": "Squats"},
-    {"id": "EX-007", "name": "Pull-ups"},
-    {"id": "EX-008", "name": "Walking"},
-    {"id": "EX-009", "name": "Yoga"},
-    {"id": "EX-010", "name": "Plank"},
-]
-
-ERROR_MESSAGES = {
-    "BAD_REQUEST": "Invalid query parameter combination.",
-    "UNAUTHORIZED": "Missing or invalid access token.",
-    "FORBIDDEN": "The resource belongs to another user.",
-    "NOT_FOUND": "Resource not found.",
-    "CONFLICT": "Resource conflict.",
-    "VALIDATION_ERROR": "Validation error.",
-}
-
-STATUS_BY_ERROR_CODE = {
-    "BAD_REQUEST": 400,
-    "UNAUTHORIZED": 401,
-    "FORBIDDEN": 403,
-    "NOT_FOUND": 404,
-    "CONFLICT": 409,
-    "VALIDATION_ERROR": 422,
-}
-
-REASON_PHRASES = {
-    200: "OK",
-    201: "Created",
-    204: "No Content",
-    400: "Bad Request",
-    401: "Unauthorized",
-    403: "Forbidden",
-    404: "Not Found",
-    409: "Conflict",
-    422: "Unprocessable Entity",
-}
+from src.app.catalog import EXERCISES
+from src.app.query import (
+    date_bounds_from_query,
+    entry_matches,
+    first_query_value,
+    parse_date,
+    summary_period_bounds,
+)
+from src.app.responses import error_response, reason_phrase, validation_error
+from src.app.serializers import public_entry, public_user
+from src.app.validation import required_fields, validate_entry_body
 
 
 def create_app(today=None):
@@ -173,7 +141,7 @@ class SportsActivityApi:
         return self.users_by_id[user_id], None
 
     def create_entry(self, user, body):
-        normalized, error = self.validate_entry_body(body)
+        normalized, error = validate_entry_body(body, self.today)
         if error:
             return error
 
@@ -219,7 +187,7 @@ class SportsActivityApi:
         if error:
             return error
 
-        normalized, validation = self.validate_entry_body(body)
+        normalized, validation = validate_entry_body(body, self.today)
         if validation:
             return validation
 
@@ -281,148 +249,5 @@ class SportsActivityApi:
             return None, error_response("FORBIDDEN", status=403)
         return entry, None
 
-    def validate_entry_body(self, body):
-        missing = required_fields(body, ["exercise_id", "duration_minutes", "performed_date"])
-        if missing:
-            return None, validation_error(missing)
-
-        exercise = exercise_by_id(body["exercise_id"])
-        if exercise is None:
-            return None, validation_error([{"field": "exercise_id", "reason": "not_found"}])
-
-        duration = body["duration_minutes"]
-        if not isinstance(duration, int) or duration < 1 or duration > 1440:
-            return None, validation_error([{"field": "duration_minutes", "reason": "out_of_range"}])
-
-        performed_date, date_error = parse_date(body["performed_date"], "performed_date")
-        if date_error:
-            return None, date_error
-        if performed_date != self.today:
-            return None, validation_error([{"field": "performed_date", "reason": "not_current_date"}])
-
-        notes = body.get("notes")
-        if notes is not None and (not isinstance(notes, str) or len(notes) > 1000):
-            return None, validation_error([{"field": "notes", "reason": "too_long"}])
-
-        return {
-            "exercise": exercise,
-            "duration_minutes": duration,
-            "performed_date": performed_date.isoformat(),
-            "notes": notes,
-        }, None
-
-
-def required_fields(body, fields):
-    if not isinstance(body, dict):
-        return [{"field": "body", "reason": "required"}]
-    return [{"field": field, "reason": "required"} for field in fields if field not in body]
-
-
-def validation_error(details):
-    return error_response("VALIDATION_ERROR", status=422, details=details)
-
-
-def error_response(code, status=None, details=None):
-    body = {
-        "error": {
-            "code": code,
-            "message": ERROR_MESSAGES[code],
-        }
-    }
-    if details is not None:
-        body["error"]["details"] = details
-    return status or STATUS_BY_ERROR_CODE[code], body
-
-
-def reason_phrase(status):
-    return REASON_PHRASES.get(status, "OK")
-
-
 def current_timestamp():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-def public_user(user):
-    return {
-        "id": user["id"],
-        "login": user["login"],
-        "created_at": user["created_at"],
-        "updated_at": user["updated_at"],
-    }
-
-
-def public_entry(entry):
-    return {
-        "id": entry["id"],
-        "exercise": entry["exercise"],
-        "duration_minutes": entry["duration_minutes"],
-        "performed_date": entry["performed_date"],
-        "notes": entry["notes"],
-        "created_at": entry["created_at"],
-        "updated_at": entry["updated_at"],
-    }
-
-
-def exercise_by_id(exercise_id):
-    for exercise in EXERCISES:
-        if exercise["id"] == exercise_id:
-            return dict(exercise)
-    return None
-
-
-def first_query_value(query, name):
-    values = query.get(name)
-    if not values:
-        return None
-    return values[0]
-
-
-def parse_date(value, field):
-    try:
-        return date.fromisoformat(value), None
-    except (TypeError, ValueError):
-        return None, validation_error([{"field": field, "reason": "invalid_date"}])
-
-
-def date_bounds_from_query(query):
-    raw_from = first_query_value(query, "date_from")
-    raw_to = first_query_value(query, "date_to")
-    date_from = None
-    date_to = None
-
-    if raw_from:
-        date_from, error = parse_date(raw_from, "date_from")
-        if error:
-            return None, error
-    if raw_to:
-        date_to, error = parse_date(raw_to, "date_to")
-        if error:
-            return None, error
-    if date_from and date_to and date_from > date_to:
-        return None, error_response("BAD_REQUEST", status=400)
-    return (date_from, date_to), None
-
-
-def entry_matches(entry, bounds, exercise_name):
-    date_from, date_to = bounds
-    performed = date.fromisoformat(entry["performed_date"])
-    if date_from and performed < date_from:
-        return False
-    if date_to and performed > date_to:
-        return False
-    if exercise_name and exercise_name.lower() not in entry["exercise"]["name"].lower():
-        return False
-    return True
-
-
-def summary_period_bounds(period, anchor):
-    if period == "day":
-        return anchor, anchor
-    if period == "week":
-        start = anchor - timedelta(days=anchor.weekday())
-        return start, start + timedelta(days=6)
-    if period == "month":
-        start = anchor.replace(day=1)
-        next_month = start.replace(year=start.year + 1, month=1) if start.month == 12 else start.replace(month=start.month + 1)
-        return start, next_month - timedelta(days=1)
-    return anchor.replace(month=1, day=1), anchor.replace(month=12, day=31)
