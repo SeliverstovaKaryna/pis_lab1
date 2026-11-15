@@ -82,6 +82,8 @@
 | Артефакт | Призначення |
 |---|---|
 | `spec/srs.md` | Основна специфікація вимог |
+| `spec/api.md` | REST API contract для функціональних вимог SRS |
+| `spec/openapi.yaml` | Машинно читана OpenAPI specification для REST API |
 | `spec/concept.md` | Концепція системи |
 | `docs/sdd-ticket-decomposition.md` | Декомпозиція SRS у GitHub Issues, відповідальність і поетапний план |
 | `docs/sdd-risk-and-human-plan.md` | Оцінка людських дій, реєстр ризиків і Gate-перевірки для вимог з вищою ціною відмови |

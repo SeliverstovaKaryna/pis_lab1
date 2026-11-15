@@ -1,0 +1,541 @@
+openapi: 3.0.3
+info:
+  title: Sports Activity Control API
+  version: 0.1.0
+  description: REST API for the sports activity control system described in spec/srs.md.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+x-api-gate:
+  gate: API-GATE
+  decision: GO
+  decided_at: '2026-11-15'
+  basis:
+    - Public operations are limited to registration and login.
+    - Private operations use bearerAuth and declare REQ-ID coverage.
+    - Activity entries, filters, summaries, and error responses match spec/api.md.
+    - Out-of-scope operations are not exposed in this contract.
+tags:
+  - name: Auth
+  - name: Users
+  - name: Exercises
+  - name: Activity Entries
+  - name: Activity Summary
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Register user
+      security: []
+      x-srs-req-ids: [REQ-F-001, REQ-F-005, REQ-NF-001]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginUser
+      summary: Login user
+      security: []
+      x-srs-req-ids: [REQ-F-002, REQ-F-005]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Get current user
+      x-srs-req-ids: [REQ-F-003, REQ-F-004]
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /exercises:
+    get:
+      tags: [Exercises]
+      operationId: listExercises
+      summary: List fixed exercise catalog
+      x-srs-req-ids: [REQ-F-011, REQ-F-014, REQ-NF-008]
+      responses:
+        '200':
+          description: Exercise catalog.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Exercise'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /activity-entries:
+    get:
+      tags: [Activity Entries]
+      operationId: listActivityEntries
+      summary: List current user's activity entries
+      x-srs-req-ids:
+        - REQ-F-004
+        - REQ-F-020
+        - REQ-F-021
+        - REQ-F-022
+        - REQ-F-024
+        - REQ-F-025
+        - REQ-F-027
+      parameters:
+        - $ref: '#/components/parameters/DateFrom'
+        - $ref: '#/components/parameters/DateTo'
+        - $ref: '#/components/parameters/ExerciseName'
+      responses:
+        '200':
+          description: Activity entries sorted by performed_date desc and created_at desc.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityEntry'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [Activity Entries]
+      operationId: createActivityEntry
+      summary: Create activity entry
+      x-srs-req-ids:
+        - REQ-F-010
+        - REQ-F-011
+        - REQ-F-012
+        - REQ-F-013
+        - REQ-F-014
+        - REQ-F-015
+        - REQ-F-016
+        - REQ-F-017
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityEntryCreateRequest'
+      responses:
+        '201':
+          description: Activity entry created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /activity-entries/{entryId}:
+    get:
+      tags: [Activity Entries]
+      operationId: getActivityEntry
+      summary: Get current user's activity entry
+      x-srs-req-ids: [REQ-F-004, REQ-F-024, REQ-F-032]
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      responses:
+        '200':
+          description: Activity entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Activity Entries]
+      operationId: updateActivityEntry
+      summary: Update current user's activity entry
+      x-srs-req-ids:
+        - REQ-F-011
+        - REQ-F-012
+        - REQ-F-013
+        - REQ-F-014
+        - REQ-F-015
+        - REQ-F-016
+        - REQ-F-017
+        - REQ-F-030
+        - REQ-F-032
+        - REQ-F-033
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityEntryUpdateRequest'
+      responses:
+        '200':
+          description: Activity entry updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Activity Entries]
+      operationId: deleteActivityEntry
+      summary: Delete current user's activity entry
+      x-srs-req-ids: [REQ-F-031, REQ-F-032, REQ-F-034]
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      responses:
+        '204':
+          description: Activity entry permanently deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /activity-summary:
+    get:
+      tags: [Activity Summary]
+      operationId: getActivitySummary
+      summary: Get current user's activity summary
+      x-srs-req-ids: [REQ-F-023, REQ-F-025, REQ-F-026]
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [day, week, month, year]
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/ExerciseName'
+      responses:
+        '200':
+          description: Activity summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivitySummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    EntryId:
+      name: entryId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Activity entry identifier.
+    DateFrom:
+      name: date_from
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+      description: Inclusive date range start.
+    DateTo:
+      name: date_to
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+      description: Inclusive date range end.
+    ExerciseName:
+      name: exercise_name
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Case-insensitive exercise name substring.
+
+  responses:
+    BadRequest:
+      description: Invalid query parameter combination.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: The resource belongs to another user.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Resource conflict.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Validation error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+        password:
+          type: string
+          format: password
+
+    LoginRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+        password:
+          type: string
+          format: password
+
+    User:
+      type: object
+      required: [id, login, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          example: usr_123
+        login:
+          type: string
+          example: user12345
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AuthToken:
+      type: object
+      required: [access_token, token_type]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [bearer]
+
+    Exercise:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          example: EX-001
+        name:
+          type: string
+          example: Running
+
+    ActivityEntry:
+      type: object
+      required:
+        - id
+        - exercise
+        - duration_minutes
+        - performed_date
+        - notes
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          example: act_123
+        exercise:
+          $ref: '#/components/schemas/Exercise'
+        duration_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          example: 30
+        performed_date:
+          type: string
+          format: date
+        notes:
+          type: string
+          maxLength: 1000
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ActivityEntryCreateRequest:
+      type: object
+      required: [exercise_id, duration_minutes, performed_date]
+      properties:
+        exercise_id:
+          type: string
+          example: EX-001
+        duration_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        performed_date:
+          type: string
+          format: date
+        notes:
+          type: string
+          maxLength: 1000
+          nullable: true
+
+    ActivityEntryUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/ActivityEntryCreateRequest'
+
+    ActivitySummary:
+      type: object
+      required: [period, date_from, date_to, total_minutes, items]
+      properties:
+        period:
+          type: string
+          enum: [day, week, month, year]
+        date_from:
+          type: string
+          format: date
+        date_to:
+          type: string
+          format: date
+        exercise_name:
+          type: string
+          nullable: true
+        total_minutes:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivitySummaryItem'
+
+    ActivitySummaryItem:
+      type: object
+      required: [exercise, total_minutes]
+      properties:
+        exercise:
+          $ref: '#/components/schemas/Exercise'
+        total_minutes:
+          type: integer
+          minimum: 0
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ApiError'
+
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Duration minutes must be between 1 and 1440.
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiErrorDetail'
+
+    ApiErrorDetail:
+      type: object
+      required: [field, reason]
+      properties:
+        field:
+          type: string
+          example: duration_minutes
+        reason:
+          type: string
+          example: out_of_range
