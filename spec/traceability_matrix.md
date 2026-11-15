@@ -5,12 +5,12 @@
 | Поле | Значення |
 |---|---|
 | Автор | user12345 |
-| Дата оновлення | 2026-10-20 |
+| Дата оновлення | 2026-11-15 |
 | Базова специфікація | `spec/srs.md` v1.1 |
 | Декомпозиція тікетів | `docs/sdd-ticket-decomposition.md` |
 | План і ризики | `docs/sdd-risk-and-human-plan.md` |
 | Система тікетів | GitHub Issues |
-| Статус | Planned — aligned with SDD GitHub Issues |
+| Статус | Verification snapshot — basic REST API implemented, final gate requires revision |
 
 ---
 
@@ -63,7 +63,33 @@
 
 ---
 
-## 3. SDD-циклові тікети
+## 3. Поточний контрольний зріз реалізації
+
+| Обсяг | Статус | Докази | Коментар |
+|---|---|---|---|
+| OpenAPI contract | Passed | `tests/test_openapi_contract.py`, `spec/openapi.yaml` | Перевірено `API-GATE`, базову REST surface, bearer security declaration і статус-коди. |
+| Public auth REST behavior | Passed | `tests/test_rest_api_behavior.py::test_auth_register_login_and_current_user`, `test_auth_rejects_duplicate_login_bad_login_and_missing_token` | Покрито `REQ-F-001`, `REQ-F-002`, `REQ-F-003`, `REQ-F-005` на рівні базової in-memory реалізації. |
+| Exercise Catalog | Passed | `tests/test_rest_api_behavior.py::test_exercise_catalog_is_private_and_english` | Каталог узгоджено з `docs/exercise-catalog.md`; покриває `REQ-F-011`, `REQ-F-014`, `REQ-NF-008`. |
+| Activity Entry create validation | Passed | `tests/test_rest_api_behavior.py::test_create_activity_entry_positive_and_validation_boundaries` | Покрито позитивні та граничні сценарії для `REQ-F-010`..`REQ-F-017`. |
+| Activity Entry list/filter/sort | Passed | `tests/test_rest_api_behavior.py::test_activity_entries_are_owned_filtered_and_sorted` | Покрито `REQ-F-004`, `REQ-F-020`, `REQ-F-021`, `REQ-F-022`, `REQ-F-025`, `REQ-F-027`. |
+| Activity Entry get/update/delete/ownership | Passed | `tests/test_rest_api_behavior.py::test_activity_entry_get_update_delete_and_ownership` | Покрито `REQ-F-024`, `REQ-F-030`, `REQ-F-031`, `REQ-F-032`, `REQ-F-033`, `REQ-F-034`, `REQ-NF-002`. |
+| Activity Summary | Passed | `tests/test_rest_api_behavior.py::test_activity_summary_periods_filters_and_empty_result` | Покрито `REQ-F-023`, `REQ-F-025`, `REQ-F-026`. |
+| Out-of-scope operations | Passed by absence | `spec/openapi.yaml`, `tests/test_openapi_contract.py` | Logout, password recovery, account deletion, pagination і partial update не додані в API surface. |
+| Password hashing | Revise | `REQ-NF-001` | Базова реалізація зберігає пароль у пам'яті без bcrypt; вимога не підтверджена тестами. |
+| APP_TIMEZONE configuration | Revise | `REQ-NF-006` | Тести інжектять поточну дату через `create_app(today=...)`, але немає конфігураційного читання `APP_TIMEZONE`. |
+| PostgreSQL persistence | Revise | `src/src.md`, `REQ-NF-005` | Дані прив'язуються до користувача в in-memory сховищі; цільова PostgreSQL-персистентність ще не реалізована. |
+
+Останній контрольний запуск:
+
+```text
+python -m unittest tests.test_openapi_contract tests.test_rest_api_behavior -v
+Ran 9 tests in 0.006s
+OK
+```
+
+---
+
+## 4. SDD-циклові тікети
 
 | GitHub Issue | Тип | Роль у простежуваності |
 |---|---|---|
@@ -77,7 +103,7 @@
 
 ---
 
-## 4. Артефакти простежуваності
+## 5. Артефакти простежуваності
 
 | Артефакт | Призначення |
 |---|---|
@@ -89,6 +115,17 @@
 | `docs/sdd-risk-and-human-plan.md` | Оцінка людських дій, реєстр ризиків і Gate-перевірки для вимог з вищою ціною відмови |
 | `docs/exercise-catalog.md` | Початковий фіксований Exercise Catalog |
 | `src/src.md` | Планована структура коду і бази даних |
+| `src/app/main.py` | Базова WSGI REST API реалізація |
+| `src/app/catalog.py` | Фіксований Exercise Catalog для API |
+| `src/app/query.py` | Query/date/summary helper rules |
+| `src/app/responses.py` | Єдиний формат HTTP/error responses |
+| `src/app/serializers.py` | Public response serializers |
+| `src/app/validation.py` | Валідація Activity Entry request body |
+| `tests/test_openapi_contract.py` | Контрактні перевірки OpenAPI і API-GATE |
+| `tests/test_rest_api_behavior.py` | Поведінкові REST API тести |
+| `logs/test-gate-2026-11-15.md` | TEST-GATE рішення перед базовою реалізацією |
+| `logs/test-run-2026-11-15.md` | Журнал red/green/refactor/control тестових запусків |
 | `logs/sked-dialogue-2026-10-03.md` | Журнал уточнення вимог |
 | `logs/glossary-alignment-2026-10-03.md` | Журнал вирівнювання термінів |
 | `logs/spec-control-review-2026-10-03.md` | Контрольна перевірка, що виявила потребу оновити матрицю |
+| `logs/final-gate-2026-11-15.md` | Підсумкове gate-рішення лабораторної роботи |
