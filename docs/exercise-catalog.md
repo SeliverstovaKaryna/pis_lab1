@@ -8,16 +8,16 @@ Users cannot create, edit, or delete exercises. Exercise names are stored and di
 
 ## Initial Exercises
 
-| ID | Exercise Name |
-|---|---|
-| EX-001 | Running |
-| EX-002 | Swimming |
-| EX-003 | Cycling |
-| EX-004 | Jumping Jacks |
-| EX-005 | Push-ups |
-| EX-006 | Squats |
-| EX-007 | Pull-ups |
-| EX-008 | Walking |
-| EX-009 | Yoga |
-| EX-010 | Plank |
+| ID | Exercise Name | Calories per Minute |
+|---|---|---:|
+| EX-001 | Running | 10 |
+| EX-002 | Swimming | 8 |
+| EX-003 | Cycling | 7 |
+| EX-004 | Jumping Jacks | 8 |
+| EX-005 | Push-ups | 7 |
+| EX-006 | Squats | 6 |
+| EX-007 | Pull-ups | 8 |
+| EX-008 | Walking | 4 |
+| EX-009 | Yoga | 3 |
+| EX-010 | Plank | 4 |
 

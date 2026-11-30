@@ -46,11 +46,17 @@
 | Мова повідомлень API | English, відповідно до `REQ-NF-008` |
 | Машинно читана специфікація | `spec/openapi.yaml` |
 
-### 2.1 Формат успішних відповідей
+### 2.1 Browser UI для локального MVP
+
+Локальна реалізація має браузерний HTML-інтерфейс поверх REST API. Якщо `GET`-запит до `/api/v1`, `/api/v1/exercises`, `/api/v1/activity-entries`, `/api/v1/activity-summary`, `/api/v1/auth/register` або `/api/v1/auth/login` надходить із заголовком `Accept: text/html`, сервер повертає HTML-сторінку веб-інтерфейсу.
+
+Це не змінює REST API contract для JSON-клієнтів: приватні API operations надалі потребують `Authorization: Bearer <access_token>` і без валідного token повертають `401`.
+
+### 2.2 Формат успішних відповідей
 
 Успішні відповіді повертають JSON-об'єкт або JSON-масив без додаткової обгортки, якщо інше не зазначено в операції.
 
-### 2.2 Формат помилок
+### 2.3 Формат помилок
 
 ```json
 {
@@ -81,6 +87,7 @@
 | 401 | `UNAUTHORIZED` | Немає або недійсний access token |
 | 403 | `FORBIDDEN` | Спроба доступу до чужого запису |
 | 404 | `NOT_FOUND` | Ресурс не знайдено або не доступний користувачу |
+| 405 | `METHOD_NOT_ALLOWED` | Метод не підтримується для цього endpoint |
 | 409 | `CONFLICT` | Конфлікт унікальності, наприклад зайнятий login |
 | 422 | `VALIDATION_ERROR` | Помилка валідації request body або query parameter |
 | 500 | `INTERNAL_ERROR` | Неочікувана помилка сервера |
@@ -105,6 +112,7 @@
 | `REQ-F-015` | Блокування тривалості поза `1..1440` | `422` для create/update |
 | `REQ-F-016` | Блокування дати не поточного дня | `422` для create/update |
 | `REQ-F-017` | Notes до 1000 символів | `POST /activity-entries`, `PUT /activity-entries/{entryId}` |
+| `REQ-F-018` | Розрахунок витрачених калорій | `POST /activity-entries`, `PUT /activity-entries/{entryId}`, `GET /activity-entries`, `GET /activity-summary` |
 | `REQ-F-020` | Список усіх власних записів | `GET /activity-entries` |
 | `REQ-F-021` | Записи за період | `GET /activity-entries?date_from=&date_to=` |
 | `REQ-F-022` | Пошук за назвою вправи без урахування регістру | `GET /activity-entries?exercise_name=` |
@@ -128,7 +136,7 @@
 | Auth Session | `/auth/*` | Реєстрація і вхід користувача | `Authentication`, `Account` |
 | Current User | `/users/me` | Дані поточного користувача | `User` |
 | Exercise | `/exercises` | Фіксований довідник вправ | `Exercise`, `Exercise Catalog` |
-| Activity Entry | `/activity-entries` | Запис активності користувача | `Activity Entry`, `Duration Minutes`, `Performed Date`, `Notes` |
+| Activity Entry | `/activity-entries` | Запис активності користувача | `Activity Entry`, `Duration Minutes`, `Calories Burned`, `Performed Date`, `Notes` |
 | Activity Summary | `/activity-summary` | Обчислений підсумок активності | `Activity Summary`, `Summary Period`, `Date Range` |
 
 ---
@@ -160,7 +168,8 @@
 ```json
 {
   "id": "EX-001",
-  "name": "Running"
+  "name": "Running",
+  "calories_per_minute": 10
 }
 ```
 
@@ -174,6 +183,7 @@
     "name": "Running"
   },
   "duration_minutes": 30,
+  "calories_burned": 300,
   "performed_date": "2026-11-03",
   "notes": "Morning run",
   "created_at": "2026-11-03T19:00:00Z",
@@ -201,6 +211,8 @@
 | `performed_date` | Так | Поточна дата в timezone `APP_TIMEZONE` |
 | `notes` | Ні | String до 1000 символів; може бути порожнім |
 
+`calories_burned` не передається в request body. Система обчислює значення як `duration_minutes * exercise.calories_per_minute`.
+
 ### 5.6 ActivityEntryUpdateRequest
 
 ```json
@@ -223,13 +235,16 @@
   "date_to": "2026-11-03",
   "exercise_name": "run",
   "total_minutes": 60,
+  "total_calories": 600,
   "items": [
     {
       "exercise": {
         "id": "EX-001",
-        "name": "Running"
+        "name": "Running",
+        "calories_per_minute": 10
       },
-      "total_minutes": 60
+      "total_minutes": 60,
+      "total_calories": 600
     }
   ]
 }
@@ -246,9 +261,9 @@
 | `GET` | `/api/v1/users/me` | Get current user | Bearer token | `REQ-F-003`, `REQ-F-004` |
 | `GET` | `/api/v1/exercises` | List exercise catalog | Bearer token | `REQ-F-011`, `REQ-F-014`, `REQ-NF-008` |
 | `GET` | `/api/v1/activity-entries` | List own activity entries | Bearer token | `REQ-F-004`, `REQ-F-020`..`REQ-F-027` |
-| `POST` | `/api/v1/activity-entries` | Create activity entry | Bearer token | `REQ-F-010`..`REQ-F-017` |
+| `POST` | `/api/v1/activity-entries` | Create activity entry | Bearer token | `REQ-F-010`..`REQ-F-018` |
 | `GET` | `/api/v1/activity-entries/{entryId}` | Get own activity entry | Bearer token | `REQ-F-004`, `REQ-F-024`, `REQ-F-032` |
-| `PUT` | `/api/v1/activity-entries/{entryId}` | Update own activity entry | Bearer token | `REQ-F-030`, `REQ-F-032`, `REQ-F-033` |
+| `PUT` | `/api/v1/activity-entries/{entryId}` | Update own activity entry | Bearer token | `REQ-F-018`, `REQ-F-030`, `REQ-F-032`, `REQ-F-033` |
 | `DELETE` | `/api/v1/activity-entries/{entryId}` | Delete own activity entry | Bearer token | `REQ-F-031`, `REQ-F-032`, `REQ-F-034` |
 | `GET` | `/api/v1/activity-summary` | Get own activity summary | Bearer token | `REQ-F-023`, `REQ-F-025`, `REQ-F-026` |
 
@@ -343,7 +358,8 @@ Response body:
 [
   {
     "id": "EX-001",
-    "name": "Running"
+    "name": "Running",
+    "calories_per_minute": 10
   }
 ]
 ```

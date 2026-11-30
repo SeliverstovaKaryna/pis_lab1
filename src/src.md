@@ -77,5 +77,5 @@ src/
 ## Дані (PostgreSQL)
 
 - `users`: `id`, `login`, `password_hash`, `created_at`, `updated_at`
-- `exercises`: `id`, `name`, `created_at`, `updated_at`
-- `activity_entries`: `id`, `user_id`, `exercise_id`, `duration_minutes`, `performed_date`, `notes`, `created_at`, `updated_at`
+- `exercises`: `id`, `name`, `calories_per_minute`, `created_at`, `updated_at`
+- `activity_entries`: `id`, `user_id`, `exercise_id`, `duration_minutes`, `calories_burned`, `performed_date`, `notes`, `created_at`, `updated_at`

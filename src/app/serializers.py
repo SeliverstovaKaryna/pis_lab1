@@ -12,6 +12,7 @@ def public_entry(entry):
         "id": entry["id"],
         "exercise": entry["exercise"],
         "duration_minutes": entry["duration_minutes"],
+        "calories_burned": entry["calories_burned"],
         "performed_date": entry["performed_date"],
         "notes": entry["notes"],
         "created_at": entry["created_at"],

@@ -1,6 +1,7 @@
 import json
 from datetime import date, timedelta
 from io import BytesIO
+from unittest.mock import patch
 from pathlib import Path
 import sys
 import unittest
@@ -17,7 +18,7 @@ class RestApiBehaviorTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app(today=date(2026, 11, 15))
 
-    def request(self, method, path, body=None, token=None):
+    def request(self, method, path, body=None, token=None, accept=None):
         response_status = None
         response_headers = {}
         payload = b"" if body is None else json.dumps(body).encode("utf-8")
@@ -37,10 +38,15 @@ class RestApiBehaviorTest(unittest.TestCase):
         }
         if token:
             environ["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        if accept:
+            environ["HTTP_ACCEPT"] = accept
 
         chunks = list(self.app(environ, start_response))
         raw_body = b"".join(chunks).decode("utf-8")
-        parsed_body = None if raw_body == "" else json.loads(raw_body)
+        try:
+            parsed_body = None if raw_body == "" else json.loads(raw_body)
+        except json.JSONDecodeError:
+            parsed_body = raw_body
         return response_status, response_headers, parsed_body
 
     def register_and_login(self, login="user12345", password="secret-password"):
@@ -65,17 +71,89 @@ class RestApiBehaviorTest(unittest.TestCase):
             "notes": notes,
         }, token=token)
 
+    def test_api_index_is_public_and_auth_forms_explain_post_method(self):
+        index_status, _, index_body = self.request("GET", "/api/v1")
+        register_get_status, _, register_get_body = self.request("GET", "/api/v1/auth/register")
+
+        self.assertEqual(index_status, 200)
+        self.assertEqual(index_body["status"], "running")
+        self.assertEqual(index_body["public_endpoints"][0]["method"], "POST")
+        self.assertEqual(register_get_status, 405)
+        self.assertEqual(register_get_body["error"]["code"], "METHOD_NOT_ALLOWED")
+        self.assertEqual(register_get_body["error"]["details"][0]["reason"], "use_post")
+
+    def test_browser_links_render_html_ui_without_breaking_private_json_api(self):
+        index_html_status, index_headers, index_html = self.request(
+            "GET",
+            "/api/v1",
+            accept="text/html",
+        )
+        register_html_status, register_headers, register_html = self.request(
+            "GET",
+            "/api/v1/auth/register",
+            accept="text/html",
+        )
+        exercise_html_status, exercise_headers, exercise_html = self.request(
+            "GET",
+            "/api/v1/exercises",
+            accept="text/html",
+        )
+        entries_html_status, entries_headers, entries_html = self.request(
+            "GET",
+            "/api/v1/activity-entries",
+            accept="text/html",
+        )
+        json_status, _, json_body = self.request("GET", "/api/v1/activity-entries")
+
+        self.assertEqual(index_html_status, 200)
+        self.assertIn("text/html", index_headers["Content-Type"])
+        self.assertIn("Sports Activity Control", index_html)
+        self.assertEqual(register_html_status, 200)
+        self.assertIn("text/html", register_headers["Content-Type"])
+        self.assertIn("Create account", register_html)
+        self.assertEqual(exercise_html_status, 200)
+        self.assertIn("text/html", exercise_headers["Content-Type"])
+        self.assertIn("Exercise Catalog", exercise_html)
+        self.assertIn("Calories", exercise_html)
+        self.assertEqual(entries_html_status, 200)
+        self.assertIn("text/html", entries_headers["Content-Type"])
+        self.assertIn("Activity Entries", entries_html)
+        self.assertIn("Calories", entries_html)
+        self.assertEqual(json_status, 401)
+        self.assertEqual(json_body["error"]["code"], "UNAUTHORIZED")
+
     def test_auth_register_login_and_current_user(self):
         user, token = self.register_and_login()
 
         self.assertEqual(user["login"], "user12345")
         self.assertNotIn("password", user)
+        self.assertNotIn("password_hash", user)
         self.assertTrue(token)
 
         status, _, current_user = self.request("GET", "/api/v1/users/me", token=token)
 
         self.assertEqual(status, 200)
         self.assertEqual(current_user["id"], user["id"])
+
+    def test_auth_hashes_passwords_and_rejects_tampered_tokens(self):
+        user, token = self.register_and_login(password="plain-password")
+        stored_user = self.app.users_by_id[user["id"]]
+        tampered_token = token[:-1] + ("a" if token[-1] != "a" else "b")
+
+        status, _, body = self.request("GET", "/api/v1/users/me", token=tampered_token)
+
+        self.assertNotEqual(stored_user["password_hash"], "plain-password")
+        self.assertTrue(stored_user["password_hash"].startswith("pbkdf2_sha256$"))
+        self.assertEqual(status, 401)
+        self.assertEqual(body["error"]["code"], "UNAUTHORIZED")
+
+    def test_create_app_uses_configured_timezone_for_current_date(self):
+        timezone_now = datetime_like(2026, 11, 16)
+        with patch.dict("os.environ", {"APP_TIMEZONE": "Europe/Kyiv"}):
+            with patch("src.app.config.datetime", timezone_now):
+                app = create_app()
+
+        self.assertEqual(app.today, date(2026, 11, 16))
 
     def test_auth_rejects_duplicate_login_bad_login_and_missing_token(self):
         self.register_and_login()
@@ -100,16 +178,16 @@ class RestApiBehaviorTest(unittest.TestCase):
     def test_exercise_catalog_is_private_and_english(self):
         _, token = self.register_and_login()
         expected_exercises = [
-            {"id": "EX-001", "name": "Running"},
-            {"id": "EX-002", "name": "Swimming"},
-            {"id": "EX-003", "name": "Cycling"},
-            {"id": "EX-004", "name": "Jumping Jacks"},
-            {"id": "EX-005", "name": "Push-ups"},
-            {"id": "EX-006", "name": "Squats"},
-            {"id": "EX-007", "name": "Pull-ups"},
-            {"id": "EX-008", "name": "Walking"},
-            {"id": "EX-009", "name": "Yoga"},
-            {"id": "EX-010", "name": "Plank"},
+            {"id": "EX-001", "name": "Running", "calories_per_minute": 10},
+            {"id": "EX-002", "name": "Swimming", "calories_per_minute": 8},
+            {"id": "EX-003", "name": "Cycling", "calories_per_minute": 7},
+            {"id": "EX-004", "name": "Jumping Jacks", "calories_per_minute": 8},
+            {"id": "EX-005", "name": "Push-ups", "calories_per_minute": 7},
+            {"id": "EX-006", "name": "Squats", "calories_per_minute": 6},
+            {"id": "EX-007", "name": "Pull-ups", "calories_per_minute": 8},
+            {"id": "EX-008", "name": "Walking", "calories_per_minute": 4},
+            {"id": "EX-009", "name": "Yoga", "calories_per_minute": 3},
+            {"id": "EX-010", "name": "Plank", "calories_per_minute": 4},
         ]
 
         unauthorized_status, _, _ = self.request("GET", "/api/v1/exercises")
@@ -132,9 +210,11 @@ class RestApiBehaviorTest(unittest.TestCase):
 
         self.assertEqual(created_status, 201)
         self.assertEqual(created["duration_minutes"], 1)
+        self.assertEqual(created["calories_burned"], 10)
         self.assertEqual(created["notes"], "")
         self.assertEqual(max_status, 201)
         self.assertEqual(max_created["duration_minutes"], 1440)
+        self.assertEqual(max_created["calories_burned"], 10080)
         self.assertEqual(max_created["notes"], None)
         self.assertEqual(invalid_exercise_status, 422)
         self.assertEqual(invalid_exercise["error"]["code"], "VALIDATION_ERROR")
@@ -202,6 +282,7 @@ class RestApiBehaviorTest(unittest.TestCase):
         self.assertEqual(update_status, 200)
         self.assertEqual(updated["exercise"]["name"], "Cycling")
         self.assertEqual(updated["duration_minutes"], 60)
+        self.assertEqual(updated["calories_burned"], 420)
         self.assertEqual(invalid_update_status, 422)
         self.assertEqual(invalid_update["error"]["code"], "VALIDATION_ERROR")
         self.assertEqual(other_delete_status, 403)
@@ -241,15 +322,29 @@ class RestApiBehaviorTest(unittest.TestCase):
         self.assertEqual(day_summary["date_from"], "2026-11-15")
         self.assertEqual(day_summary["date_to"], "2026-11-15")
         self.assertEqual(day_summary["total_minutes"], 75)
+        self.assertEqual(day_summary["total_calories"], 615)
         self.assertEqual(filtered_status, 200)
         self.assertEqual(filtered_summary["date_from"], "2026-11-09")
         self.assertEqual(filtered_summary["date_to"], "2026-11-15")
         self.assertEqual(filtered_summary["total_minutes"], 30)
+        self.assertEqual(filtered_summary["total_calories"], 300)
         self.assertEqual(empty_status, 200)
         self.assertEqual(empty_summary["total_minutes"], 0)
+        self.assertEqual(empty_summary["total_calories"], 0)
         self.assertEqual(empty_summary["items"], [])
         self.assertEqual(bad_period_status, 422)
         self.assertEqual(bad_period["error"]["code"], "VALIDATION_ERROR")
+
+
+class datetime_like:
+    def __init__(self, year, month, day):
+        self.value = date(year, month, day)
+
+    def now(self, timezone):
+        return self
+
+    def date(self):
+        return self.value
 
 
 if __name__ == "__main__":

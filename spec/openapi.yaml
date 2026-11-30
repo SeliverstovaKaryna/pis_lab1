@@ -120,6 +120,7 @@ paths:
         - REQ-F-022
         - REQ-F-024
         - REQ-F-025
+        - REQ-F-018
         - REQ-F-027
       parameters:
         - $ref: '#/components/parameters/DateFrom'
@@ -153,6 +154,7 @@ paths:
         - REQ-F-015
         - REQ-F-016
         - REQ-F-017
+        - REQ-F-018
       requestBody:
         required: true
         content:
@@ -204,6 +206,7 @@ paths:
         - REQ-F-015
         - REQ-F-016
         - REQ-F-017
+        - REQ-F-018
         - REQ-F-030
         - REQ-F-032
         - REQ-F-033
@@ -252,7 +255,7 @@ paths:
       tags: [Activity Summary]
       operationId: getActivitySummary
       summary: Get current user's activity summary
-      x-srs-req-ids: [REQ-F-023, REQ-F-025, REQ-F-026]
+      x-srs-req-ids: [REQ-F-018, REQ-F-023, REQ-F-025, REQ-F-026]
       parameters:
         - name: period
           in: query
@@ -406,7 +409,7 @@ components:
 
     Exercise:
       type: object
-      required: [id, name]
+      required: [id, name, calories_per_minute]
       properties:
         id:
           type: string
@@ -414,6 +417,10 @@ components:
         name:
           type: string
           example: Running
+        calories_per_minute:
+          type: integer
+          minimum: 0
+          example: 10
 
     ActivityEntry:
       type: object
@@ -421,6 +428,7 @@ components:
         - id
         - exercise
         - duration_minutes
+        - calories_burned
         - performed_date
         - notes
         - created_at
@@ -436,6 +444,10 @@ components:
           minimum: 1
           maximum: 1440
           example: 30
+        calories_burned:
+          type: integer
+          minimum: 0
+          example: 300
         performed_date:
           type: string
           format: date
@@ -475,7 +487,7 @@ components:
 
     ActivitySummary:
       type: object
-      required: [period, date_from, date_to, total_minutes, items]
+      required: [period, date_from, date_to, total_minutes, total_calories, items]
       properties:
         period:
           type: string
@@ -492,6 +504,9 @@ components:
         total_minutes:
           type: integer
           minimum: 0
+        total_calories:
+          type: integer
+          minimum: 0
         items:
           type: array
           items:
@@ -499,11 +514,14 @@ components:
 
     ActivitySummaryItem:
       type: object
-      required: [exercise, total_minutes]
+      required: [exercise, total_minutes, total_calories]
       properties:
         exercise:
           $ref: '#/components/schemas/Exercise'
         total_minutes:
+          type: integer
+          minimum: 0
+        total_calories:
           type: integer
           minimum: 0
 

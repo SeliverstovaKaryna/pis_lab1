@@ -1,8 +1,10 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import json
 from urllib.parse import parse_qs
+from wsgiref.simple_server import make_server
 
-from src.app.catalog import EXERCISES
+from src.app.catalog import EXERCISES, calories_burned
+from src.app.config import normalized_today, token_secret, token_ttl_seconds
 from src.app.query import (
     date_bounds_from_query,
     entry_matches,
@@ -11,20 +13,23 @@ from src.app.query import (
     summary_period_bounds,
 )
 from src.app.responses import error_response, reason_phrase, validation_error
+from src.app.security import create_token, hash_password, verify_password, verify_token
 from src.app.serializers import public_entry, public_user
 from src.app.validation import required_fields, validate_entry_body
+from src.app.web import is_ui_route, ui_page, wants_html
 
 
 def create_app(today=None):
-    return SportsActivityApi(today=today or date.today())
+    return SportsActivityApi(today=normalized_today(today))
 
 
 class SportsActivityApi:
     def __init__(self, today):
         self.today = today
+        self.token_secret = token_secret()
+        self.token_ttl_seconds = token_ttl_seconds()
         self.users_by_login = {}
         self.users_by_id = {}
-        self.tokens = {}
         self.entries = {}
         self.next_user_id = 1
         self.next_entry_id = 1
@@ -36,11 +41,20 @@ class SportsActivityApi:
         query = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=True)
 
         try:
-            status, body = self.dispatch(method, path, query, self.read_json(environ), environ)
+            result = self.dispatch(method, path, query, self.read_json(environ), environ)
         except ValueError:
-            status, body = error_response("VALIDATION_ERROR", details=[{"field": "body", "reason": "invalid_json"}])
+            result = error_response("VALIDATION_ERROR", details=[{"field": "body", "reason": "invalid_json"}])
 
         headers = []
+        if len(result) == 3:
+            status, body, extra_headers = result
+            headers.extend(extra_headers)
+            payload = body.encode("utf-8")
+            headers.append(("Content-Length", str(len(payload))))
+            start_response(f"{status} {reason_phrase(status)}", headers)
+            return [payload]
+
+        status, body = result
         if body is None:
             payload = b""
         else:
@@ -63,10 +77,20 @@ class SportsActivityApi:
             return error_response("NOT_FOUND", status=404)
 
         route = path.removeprefix("/api/v1")
+        if method == "GET" and wants_html(environ) and is_ui_route(route):
+            return ui_page(route, self.today)
+        if method == "GET" and route in {"", "/"}:
+            return self.api_index()
         if method == "POST" and route == "/auth/register":
             return self.register(body)
         if method == "POST" and route == "/auth/login":
             return self.login(body)
+        if route in {"/auth/register", "/auth/login"}:
+            return error_response(
+                "METHOD_NOT_ALLOWED",
+                status=405,
+                details=[{"field": "method", "reason": "use_post"}],
+            )
 
         current_user, auth_error = self.current_user(environ)
         if auth_error:
@@ -94,6 +118,18 @@ class SportsActivityApi:
 
         return error_response("NOT_FOUND", status=404)
 
+    def api_index(self):
+        return 200, {
+            "name": "Sports Activity Control API",
+            "base_path": "/api/v1",
+            "status": "running",
+            "public_endpoints": [
+                {"method": "POST", "path": "/api/v1/auth/register"},
+                {"method": "POST", "path": "/api/v1/auth/login"},
+            ],
+            "private_endpoints_require": "Authorization: Bearer <access_token>",
+        }
+
     def register(self, body):
         missing = required_fields(body, ["login", "password"])
         if missing:
@@ -107,7 +143,7 @@ class SportsActivityApi:
         user = {
             "id": f"usr_{self.next_user_id}",
             "login": login,
-            "password": body["password"],
+            "password_hash": hash_password(body["password"]),
             "created_at": timestamp,
             "updated_at": timestamp,
         }
@@ -122,11 +158,10 @@ class SportsActivityApi:
             return validation_error(missing)
 
         user = self.users_by_login.get(body["login"])
-        if user is None or user["password"] != body["password"]:
+        if user is None or not verify_password(body["password"], user["password_hash"]):
             return error_response("UNAUTHORIZED", status=401)
 
-        token = f"token_{user['id']}"
-        self.tokens[token] = user["id"]
+        token = create_token(user["id"], self.token_secret, self.token_ttl_seconds)
         return 200, {"access_token": token, "token_type": "bearer"}
 
     def current_user(self, environ):
@@ -135,10 +170,13 @@ class SportsActivityApi:
             return None, error_response("UNAUTHORIZED", status=401)
 
         token = auth_header.removeprefix("Bearer ")
-        user_id = self.tokens.get(token)
+        user_id = verify_token(token, self.token_secret)
         if user_id is None:
             return None, error_response("UNAUTHORIZED", status=401)
-        return self.users_by_id[user_id], None
+        user = self.users_by_id.get(user_id)
+        if user is None:
+            return None, error_response("UNAUTHORIZED", status=401)
+        return user, None
 
     def create_entry(self, user, body):
         normalized, error = validate_entry_body(body, self.today)
@@ -151,6 +189,7 @@ class SportsActivityApi:
             "user_id": user["id"],
             "exercise": normalized["exercise"],
             "duration_minutes": normalized["duration_minutes"],
+            "calories_burned": calories_burned(normalized["exercise"], normalized["duration_minutes"]),
             "performed_date": normalized["performed_date"],
             "notes": normalized["notes"],
             "created_at": timestamp,
@@ -194,6 +233,7 @@ class SportsActivityApi:
         entry.update({
             "exercise": normalized["exercise"],
             "duration_minutes": normalized["duration_minutes"],
+            "calories_burned": calories_burned(normalized["exercise"], normalized["duration_minutes"]),
             "performed_date": normalized["performed_date"],
             "notes": normalized["notes"],
             "updated_at": current_timestamp(),
@@ -228,8 +268,9 @@ class SportsActivityApi:
         for entry in matching:
             exercise_id = entry["exercise"]["id"]
             if exercise_id not in totals:
-                totals[exercise_id] = {"exercise": entry["exercise"], "total_minutes": 0}
+                totals[exercise_id] = {"exercise": entry["exercise"], "total_minutes": 0, "total_calories": 0}
             totals[exercise_id]["total_minutes"] += entry["duration_minutes"]
+            totals[exercise_id]["total_calories"] += entry["calories_burned"]
 
         items = sorted(totals.values(), key=lambda item: item["exercise"]["name"])
         return 200, {
@@ -238,6 +279,7 @@ class SportsActivityApi:
             "date_to": date_to.isoformat(),
             "exercise_name": exercise_name,
             "total_minutes": sum(item["total_minutes"] for item in items),
+            "total_calories": sum(item["total_calories"] for item in items),
             "items": items,
         }
 
@@ -251,3 +293,14 @@ class SportsActivityApi:
 
 def current_timestamp():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def run_local_server():
+    app = create_app()
+    with make_server("127.0.0.1", 8000, app) as server:
+        print("Sports Activity Control API is running at http://127.0.0.1:8000/api/v1")
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    run_local_server()

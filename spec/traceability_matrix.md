@@ -32,6 +32,7 @@
 | REQ-F-015 | Заборона тривалості поза діапазоном 1..1440 | є (§9.1) | Planned | `SDD-FEAT-ACTIVITY-001` | TEST-ACT-DURATION-RANGE-001 | `app/domain/activities/schemas.py` | `spec/srs.md` §7.2, §9.1 |
 | REQ-F-016 | Заборона дати, що не є поточною за APP_TIMEZONE | є (§9.1) | Planned | `SDD-FEAT-ACTIVITY-001` | TEST-ACT-CURRENT-DATE-001 | `app/utils/time.py`, `app/domain/activities/schemas.py` | `spec/srs.md` §7.2, §9.1 |
 | REQ-F-017 | Необов'язкові Notes до 1000 символів | Planned | Planned | `SDD-FEAT-ACTIVITY-001` | TEST-ACT-NOTES-001 | `app/domain/activities/schemas.py`, `app/infrastructure/db/models.py` | `spec/srs.md` §3, §7.2 |
+| REQ-F-018 | Розрахунок витрачених калорій | Planned | Planned | `SDD-FEAT-ACTIVITY-001` | TEST-ACT-CALORIES-001 | `src/app/catalog.py`, `src/app/main.py`, `src/app/serializers.py` | `spec/srs.md` §3, §7.2, `docs/exercise-catalog.md` |
 | REQ-F-020 | Відображення всіх власних записів активності | Planned | є (§9.2) | `SDD-FEAT-HISTORY-001` | TEST-ACT-LIST-001 | `app/api/v1/endpoints/activities.py`, `app/infrastructure/db/repositories/activities.py` | `spec/srs.md` §7.3, §9.2 |
 | REQ-F-021 | Відображення записів активності за періодом | Planned | Planned | `SDD-FEAT-HISTORY-001` | TEST-ACT-FILTER-DATE-RANGE-001 | `app/infrastructure/db/repositories/activities.py` | `spec/srs.md` §7.3 |
 | REQ-F-022 | Пошук за входженням Exercise Name без урахування регістру | Planned | Planned | `SDD-FEAT-HISTORY-001` | TEST-ACT-FILTER-EXERCISE-001 | `app/infrastructure/db/repositories/activities.py` | `spec/srs.md` §7.3 |
@@ -70,10 +71,10 @@
 | OpenAPI contract | Passed | `tests/test_openapi_contract.py`, `spec/openapi.yaml` | Перевірено `API-GATE`, базову REST surface, bearer security declaration і статус-коди. |
 | Public auth REST behavior | Passed | `tests/test_rest_api_behavior.py::test_auth_register_login_and_current_user`, `test_auth_rejects_duplicate_login_bad_login_and_missing_token` | Покрито `REQ-F-001`, `REQ-F-002`, `REQ-F-003`, `REQ-F-005` на рівні базової in-memory реалізації. |
 | Exercise Catalog | Passed | `tests/test_rest_api_behavior.py::test_exercise_catalog_is_private_and_english` | Каталог узгоджено з `docs/exercise-catalog.md`; покриває `REQ-F-011`, `REQ-F-014`, `REQ-NF-008`. |
-| Activity Entry create validation | Passed | `tests/test_rest_api_behavior.py::test_create_activity_entry_positive_and_validation_boundaries` | Покрито позитивні та граничні сценарії для `REQ-F-010`..`REQ-F-017`. |
+| Activity Entry create validation | Passed | `tests/test_rest_api_behavior.py::test_create_activity_entry_positive_and_validation_boundaries` | Покрито позитивні та граничні сценарії для `REQ-F-010`..`REQ-F-018`, включно з `calories_burned`. |
 | Activity Entry list/filter/sort | Passed | `tests/test_rest_api_behavior.py::test_activity_entries_are_owned_filtered_and_sorted` | Покрито `REQ-F-004`, `REQ-F-020`, `REQ-F-021`, `REQ-F-022`, `REQ-F-025`, `REQ-F-027`. |
-| Activity Entry get/update/delete/ownership | Passed | `tests/test_rest_api_behavior.py::test_activity_entry_get_update_delete_and_ownership` | Покрито `REQ-F-024`, `REQ-F-030`, `REQ-F-031`, `REQ-F-032`, `REQ-F-033`, `REQ-F-034`, `REQ-NF-002`. |
-| Activity Summary | Passed | `tests/test_rest_api_behavior.py::test_activity_summary_periods_filters_and_empty_result` | Покрито `REQ-F-023`, `REQ-F-025`, `REQ-F-026`. |
+| Activity Entry get/update/delete/ownership | Passed | `tests/test_rest_api_behavior.py::test_activity_entry_get_update_delete_and_ownership` | Покрито `REQ-F-018`, `REQ-F-024`, `REQ-F-030`, `REQ-F-031`, `REQ-F-032`, `REQ-F-033`, `REQ-F-034`, `REQ-NF-002`. |
+| Activity Summary | Passed | `tests/test_rest_api_behavior.py::test_activity_summary_periods_filters_and_empty_result` | Покрито `REQ-F-018`, `REQ-F-023`, `REQ-F-025`, `REQ-F-026`. |
 | Out-of-scope operations | Passed by absence | `spec/openapi.yaml`, `tests/test_openapi_contract.py` | Logout, password recovery, account deletion, pagination і partial update не додані в API surface. |
 | Password hashing | Revise | `REQ-NF-001` | Базова реалізація зберігає пароль у пам'яті без bcrypt; вимога не підтверджена тестами. |
 | APP_TIMEZONE configuration | Revise | `REQ-NF-006` | Тести інжектять поточну дату через `create_app(today=...)`, але немає конфігураційного читання `APP_TIMEZONE`. |
